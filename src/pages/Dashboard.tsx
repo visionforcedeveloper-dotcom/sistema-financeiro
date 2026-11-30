@@ -10,8 +10,8 @@ import {
   CalendarDays,
 } from 'lucide-react'
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, Legend, ReferenceLine,
+  LineChart, Line, XAxis, YAxis, CartesianGrid,
+  Tooltip, ResponsiveContainer, ReferenceLine,
   AreaChart, Area,
 } from 'recharts'
 import EmptyState from '../components/EmptyState'
@@ -251,6 +251,107 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
         </div>
       ) : (
         <>
+          {/* ── Gráfico Receita × Despesas × Sobra (linhas) ── */}
+          <div className="card">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+              <h3 className="font-semibold text-base">Receita × Despesas × Sobra</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-medium">
+                  {([
+                    { value: 'year', label: `Ano ${selectedYear}` },
+                    { value: 3, label: '3 meses' },
+                    { value: 6, label: '6 meses' },
+                    { value: 12, label: '12 meses' },
+                  ] as { value: 'year' | 3 | 6 | 12; label: string }[]).map((p) => (
+                    <button
+                      key={String(p.value)}
+                      onClick={() => setChartPeriod(p.value)}
+                      className={cn(
+                        'px-3 py-1.5 rounded-md transition-all',
+                        chartPeriod === p.value
+                          ? 'bg-white dark:bg-gray-700 shadow text-gray-900 dark:text-white'
+                          : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200',
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                {chartPeriod === 'year' && (
+                  <div className="flex items-center gap-1">
+                    <button onClick={() => setSelectedYear(y => y - 1)} className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500">‹</button>
+                    <span className="text-sm font-semibold w-10 text-center">{selectedYear}</span>
+                    <button onClick={() => setSelectedYear(y => y + 1)} className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500">›</button>
+                  </div>
+                )}
+                <div className="hidden sm:flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                  <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-green-500 inline-block" />Receita</span>
+                  <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-red-500 inline-block" />Despesas</span>
+                  <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-brand-500 inline-block" />Sobra</span>
+                </div>
+              </div>
+            </div>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={chartData}>
+                <defs>
+                  <linearGradient id="gIncome" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.15}/>
+                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`} width={48} />
+                <Tooltip
+                  formatter={(v: number) => formatCurrency(v)}
+                  contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', borderRadius: '12px', fontSize: '12px', color: '#f9fafb' }}
+                  labelStyle={{ color: '#9ca3af', marginBottom: 4 }}
+                />
+                <ReferenceLine y={0} stroke="#374151" />
+                <Line type="monotone" dataKey="income" name="Receita" stroke="#22c55e" strokeWidth={2.5} dot={{ r: 3, fill: '#22c55e', strokeWidth: 0 }} activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }} />
+                <Line type="monotone" dataKey="expense" name="Despesas" stroke="#ef4444" strokeWidth={2.5} dot={{ r: 3, fill: '#ef4444', strokeWidth: 0 }} activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }} />
+                <Line type="monotone" dataKey="balance" name="Sobra" stroke="#6366f1" strokeWidth={2.5} strokeDasharray="5 3" dot={{ r: 3, fill: '#6366f1', strokeWidth: 0 }} activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* ── Gráfico Gastos × Sobra (área) ── */}
+          <div className="card">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="font-semibold text-base">Gastos × Sobra</h3>
+              <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
+                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-red-500 inline-block" />Gastos</span>
+                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-green-500 inline-block" />Sobra</span>
+              </div>
+            </div>
+            <ResponsiveContainer width="100%" height={240}>
+              <AreaChart data={chartData}>
+                <defs>
+                  <linearGradient id="gradExpense" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="gradBalance" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`} width={48} />
+                <Tooltip
+                  formatter={(v: number, name: string) => [formatCurrency(v), name]}
+                  contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', borderRadius: '12px', fontSize: '12px', color: '#f9fafb' }}
+                  labelStyle={{ color: '#9ca3af', marginBottom: 4 }}
+                  cursor={{ stroke: '#374151', strokeWidth: 1, strokeDasharray: '4 4' }}
+                />
+                <ReferenceLine y={0} stroke="#374151" />
+                <Area type="monotone" dataKey="expense" name="Gastos" stroke="#ef4444" strokeWidth={2} fill="url(#gradExpense)" dot={{ fill: '#ef4444', strokeWidth: 0, r: 3 }} activeDot={{ r: 5, fill: '#ef4444', stroke: '#fff', strokeWidth: 2 }} />
+                <Area type="monotone" dataKey="balance" name="Sobra" stroke="#22c55e" strokeWidth={2} fill="url(#gradBalance)" dot={{ fill: '#22c55e', strokeWidth: 0, r: 3 }} activeDot={{ r: 5, fill: '#22c55e', stroke: '#fff', strokeWidth: 2 }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+
           {/* ── Cards do mês ── */}
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
             <div className="stat-card">
@@ -441,155 +542,6 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* ── Gráfico anual ── */}
-          <div className="card">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-              <h3 className="font-semibold text-base">Receita × Despesas × Sobra</h3>
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Seletor de período */}
-                <div className="flex rounded-lg bg-gray-100 dark:bg-gray-800 p-0.5 text-xs font-medium">
-                  {([
-                    { value: 'year', label: `Ano ${selectedYear}` },
-                    { value: 3, label: '3 meses' },
-                    { value: 6, label: '6 meses' },
-                    { value: 12, label: '12 meses' },
-                  ] as { value: 'year' | 3 | 6 | 12; label: string }[]).map((p) => (
-                    <button
-                      key={String(p.value)}
-                      onClick={() => setChartPeriod(p.value)}
-                      className={cn(
-                        'px-3 py-1.5 rounded-md transition-all',
-                        chartPeriod === p.value
-                          ? 'bg-white dark:bg-gray-700 shadow text-gray-900 dark:text-white'
-                          : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200',
-                      )}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                {chartPeriod === 'year' && (
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => setSelectedYear(y => y - 1)} className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500">‹</button>
-                    <span className="text-sm font-semibold w-10 text-center">{selectedYear}</span>
-                    <button onClick={() => setSelectedYear(y => y + 1)} className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500">›</button>
-                  </div>
-                )}
-                <div className="hidden sm:flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-                  <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-500 inline-block" />Receita</span>
-                  <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block" />Despesas</span>
-                  <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-brand-500 inline-block" />Sobra</span>
-                </div>
-              </div>
-            </div>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={chartData} barGap={3} barCategoryGap="25%">
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fontSize: 11, fill: '#6b7280' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#6b7280' }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`}
-                  width={48}
-                />
-                <Tooltip
-                  formatter={(v: number) => formatCurrency(v)}
-                  contentStyle={{
-                    backgroundColor: '#111827',
-                    border: '1px solid #374151',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    color: '#f9fafb',
-                  }}
-                  labelStyle={{ color: '#9ca3af', marginBottom: 4 }}
-                  cursor={{ fill: 'rgba(255,255,255,0.03)' }}
-                />
-                <ReferenceLine y={0} stroke="#374151" />
-                <Bar dataKey="income" name="Receita" fill="#22c55e" radius={[6,6,0,0]} />
-                <Bar dataKey="expense" name="Despesas" fill="#ef4444" radius={[6,6,0,0]} />
-                <Bar dataKey="balance" name="Sobra" fill="#6366f1" radius={[6,6,0,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* ── Gráfico gastos vs sobra ── */}
-          <div className="card">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="font-semibold text-base">Gastos × Sobra</h3>
-              <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block" />Gastos</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-500 inline-block" />Sobra</span>
-              </div>
-            </div>
-            <ResponsiveContainer width="100%" height={240}>
-              <AreaChart data={chartData}>
-                <defs>
-                  <linearGradient id="gradExpense" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="gradBalance" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fontSize: 11, fill: '#6b7280' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#6b7280' }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`}
-                  width={48}
-                />
-                <Tooltip
-                  formatter={(v: number, name: string) => [formatCurrency(v), name]}
-                  contentStyle={{
-                    backgroundColor: '#111827',
-                    border: '1px solid #374151',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                    color: '#f9fafb',
-                  }}
-                  labelStyle={{ color: '#9ca3af', marginBottom: 4 }}
-                  cursor={{ stroke: '#374151', strokeWidth: 1, strokeDasharray: '4 4' }}
-                />
-                <ReferenceLine y={0} stroke="#374151" />
-                <Area
-                  type="monotone"
-                  dataKey="expense"
-                  name="Gastos"
-                  stroke="#ef4444"
-                  strokeWidth={2}
-                  fill="url(#gradExpense)"
-                  dot={{ fill: '#ef4444', strokeWidth: 0, r: 3 }}
-                  activeDot={{ r: 5, fill: '#ef4444', stroke: '#fff', strokeWidth: 2 }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="balance"
-                  name="Sobra"
-                  stroke="#22c55e"
-                  strokeWidth={2}
-                  fill="url(#gradBalance)"
-                  dot={{ fill: '#22c55e', strokeWidth: 0, r: 3 }}
-                  activeDot={{ r: 5, fill: '#22c55e', stroke: '#fff', strokeWidth: 2 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
           </div>
 
           {/* ── Próximas contas + Últimas movimentações ── */}
