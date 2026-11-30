@@ -251,6 +251,32 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
         </div>
       ) : (
         <>
+          {/* ── Cards do mês ── */}
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+            <div className="stat-card">
+              <span className="stat-label flex items-center gap-1"><TrendingUp size={13} className="text-green-500" /> Receita</span>
+              <span className="stat-value text-green-600 dark:text-green-400">{formatCurrency(monthIncome)}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label flex items-center gap-1"><TrendingDown size={13} className="text-red-500" /> Despesas</span>
+              <span className="stat-value text-red-600 dark:text-red-400">{formatCurrency(monthExpense)}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label"><PiggyBank size={13} className="inline mr-1 text-brand-500" />Sobra do mês</span>
+              <span className={cn('stat-value', monthBalance >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
+                {monthBalance >= 0 ? '+' : ''}{formatCurrency(monthBalance)}
+              </span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label"><Receipt size={13} className="inline mr-1 text-yellow-500" />A pagar</span>
+              <span className="stat-value text-yellow-600 dark:text-yellow-400">{formatCurrency(billsPending)}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-label"><AlertCircle size={13} className="inline mr-1 text-red-500" />Vencidas</span>
+              <span className="stat-value text-red-600 dark:text-red-400">{formatCurrency(billsOverdue)}</span>
+            </div>
+          </div>
+
           {/* ── Gráfico Receita × Despesas × Sobra (linhas) ── */}
           <div className="card">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
@@ -350,32 +376,6 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
                 <Area type="monotone" dataKey="balance" name="Sobra" stroke="#22c55e" strokeWidth={2} fill="url(#gradBalance)" dot={{ fill: '#22c55e', strokeWidth: 0, r: 3 }} activeDot={{ r: 5, fill: '#22c55e', stroke: '#fff', strokeWidth: 2 }} />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
-
-          {/* ── Cards do mês ── */}
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-            <div className="stat-card">
-              <span className="stat-label flex items-center gap-1"><TrendingUp size={13} className="text-green-500" /> Receita</span>
-              <span className="stat-value text-green-600 dark:text-green-400">{formatCurrency(monthIncome)}</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label flex items-center gap-1"><TrendingDown size={13} className="text-red-500" /> Despesas</span>
-              <span className="stat-value text-red-600 dark:text-red-400">{formatCurrency(monthExpense)}</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label"><PiggyBank size={13} className="inline mr-1 text-brand-500" />Sobra do mês</span>
-              <span className={cn('stat-value', monthBalance >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
-                {monthBalance >= 0 ? '+' : ''}{formatCurrency(monthBalance)}
-              </span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label"><Receipt size={13} className="inline mr-1 text-yellow-500" />A pagar</span>
-              <span className="stat-value text-yellow-600 dark:text-yellow-400">{formatCurrency(billsPending)}</span>
-            </div>
-            <div className="stat-card">
-              <span className="stat-label"><AlertCircle size={13} className="inline mr-1 text-red-500" />Vencidas</span>
-              <span className="stat-value text-red-600 dark:text-red-400">{formatCurrency(billsOverdue)}</span>
-            </div>
           </div>
 
           {/* ── Planilha Anual ── */}
