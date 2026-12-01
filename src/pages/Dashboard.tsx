@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { useApi } from '../context/ApiContext'
+import { useAuth } from '../context/AuthContext'
 import {
   formatCurrency, isSameMonth, getCurrentMonth, getMonthNameFull, cn,
 } from '../lib/utils'
 import {
   TrendingUp, TrendingDown, Wallet, PiggyBank,
   AlertCircle, Receipt, ArrowUpRight, ArrowDownRight,
-  CalendarDays,
+  CalendarDays, Plus,
 } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid,
@@ -111,6 +112,7 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
   } = useApi()
 
   const { getCategoryName } = useData()
+  const { user } = useAuth()
 
   const { month, year: currentYear } = getCurrentMonth()
   const [selectedYear, setSelectedYear] = useState(currentYear)
@@ -129,6 +131,25 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
   const monthExpense = currentMonthData.expense
   const monthBalance = currentMonthData.balance
 
+  const billsPending = transactions
+    .filter((t) => t.type === 'expense' && t.status === 'pending')
+    .reduce((s, t) => s + t.amount, 0)
+  const billsOverdue = transactions
+    .filter((t) => t.type === 'expense' && t.status === 'overdue')
+    .reduce((s, t) => s + t.amount, 0)
+
+  // ── Comparação com mês anterior ───────────────────────────────────────
+  const prevMonth = month === 1 ? 12 : month - 1
+  const prevYear = month === 1 ? currentYear - 1 : currentYear
+  const prevData = useMemo(
+    () => buildMonthData(prevMonth, prevYear, transactions, recurringTransactions, month, currentYear),
+    [prevMonth, prevYear, transactions, recurringTransactions, month, currentYear],
+  )
+  const incomeDiff = prevData.income > 0 ? ((monthIncome - prevData.income) / prevData.income) * 100 : 0
+  const expenseDiff = prevData.expense > 0 ? ((monthExpense - prevData.expense) / prevData.expense) * 100 : 0
+  const balanceDiff = prevData.balance !== 0 ? ((monthBalance - prevData.balance) / Math.abs(prevData.balance)) * 100 : 0
+
+  const billsPendingCount = transactions.filter((t) => t.type === 'expense' && t.status === 'pending').length
   const billsPending = transactions
     .filter((t) => t.type === 'expense' && t.status === 'pending')
     .reduce((s, t) => s + t.amount, 0)
@@ -213,20 +234,24 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
   return (
     <div className="space-y-6 max-w-7xl mx-auto py-2 lg:py-6">
 
-      {/* Header */}
+      {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {getMonthNameFull(month)} de {year}
-          </p>
+          <h1 className="text-2xl font-bold text-white">
+            Olá, {user?.name?.split(' ')[0] ?? 'bem-vindo'}! 👋
+          </h1>
+          <p className="text-sm text-gray-400 mt-0.5">Aqui está um resumo das suas finanças.</p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={() => onQuickAdd('income')} className="btn-success text-sm">
-            <TrendingUp size={16} /> Nova receita
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-gray-300">
+            <CalendarDays size={14} className="text-emerald-400" />
+            {getMonthNameFull(month)} de {year}
+          </div>
+          <button onClick={() => onQuickAdd('income')} className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition-all">
+            <Plus size={15} /> Receita
           </button>
-          <button onClick={() => onQuickAdd('expense')} className="btn-danger text-sm">
-            <TrendingDown size={16} /> Nova despesa
+          <button onClick={() => onQuickAdd('expense')} className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-sm font-medium transition-all">
+            <Plus size={15} /> Despesa
           </button>
         </div>
       </div>
@@ -253,27 +278,83 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
         <>
           {/* ── Cards do mês ── */}
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-            <div className="stat-card">
-              <span className="stat-label flex items-center gap-1"><TrendingUp size={13} className="text-green-500" /> Receita</span>
-              <span className="stat-value text-green-600 dark:text-green-400">{formatCurrency(monthIncome)}</span>
+            {/* Receitas */}
+            <div className="relative overflow-hidden rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #064e3b 0%, #065f46 100%)', border: '1px solid rgba(16,185,129,0.2)' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center">
+                  <TrendingUp size={16} className="text-emerald-400" />
+                </div>
+                <span className="text-xs font-medium text-emerald-300">Receitas</span>
+              </div>
+              <p className="text-2xl font-bold text-white">{formatCurrency(monthIncome)}</p>
+              {prevData.income > 0 && (
+                <p className={cn('text-xs mt-1 flex items-center gap-1', incomeDiff >= 0 ? 'text-emerald-400' : 'text-red-400')}>
+                  {incomeDiff >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                  {Math.abs(incomeDiff).toFixed(1)}% vs. mês anterior
+                </p>
+              )}
             </div>
-            <div className="stat-card">
-              <span className="stat-label flex items-center gap-1"><TrendingDown size={13} className="text-red-500" /> Despesas</span>
-              <span className="stat-value text-red-600 dark:text-red-400">{formatCurrency(monthExpense)}</span>
+
+            {/* Despesas */}
+            <div className="relative overflow-hidden rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%)', border: '1px solid rgba(239,68,68,0.2)' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-red-500/20 flex items-center justify-center">
+                  <TrendingDown size={16} className="text-red-400" />
+                </div>
+                <span className="text-xs font-medium text-red-300">Despesas</span>
+              </div>
+              <p className="text-2xl font-bold text-white">{formatCurrency(monthExpense)}</p>
+              {prevData.expense > 0 && (
+                <p className={cn('text-xs mt-1 flex items-center gap-1', expenseDiff <= 0 ? 'text-emerald-400' : 'text-red-400')}>
+                  {expenseDiff >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                  {Math.abs(expenseDiff).toFixed(1)}% vs. mês anterior
+                </p>
+              )}
             </div>
-            <div className="stat-card">
-              <span className="stat-label"><PiggyBank size={13} className="inline mr-1 text-brand-500" />Sobra do mês</span>
-              <span className={cn('stat-value', monthBalance >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
+
+            {/* Saldo do Mês */}
+            <div className="relative overflow-hidden rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #1e3a5f 0%, #1e40af 100%)', border: '1px solid rgba(59,130,246,0.2)' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/20 flex items-center justify-center">
+                  <PiggyBank size={16} className="text-blue-400" />
+                </div>
+                <span className="text-xs font-medium text-blue-300">Saldo do Mês</span>
+              </div>
+              <p className={cn('text-2xl font-bold', monthBalance >= 0 ? 'text-white' : 'text-red-300')}>
                 {monthBalance >= 0 ? '+' : ''}{formatCurrency(monthBalance)}
-              </span>
+              </p>
+              {prevData.balance !== 0 && (
+                <p className={cn('text-xs mt-1 flex items-center gap-1', balanceDiff >= 0 ? 'text-emerald-400' : 'text-red-400')}>
+                  {balanceDiff >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                  {Math.abs(balanceDiff).toFixed(1)}% vs. mês anterior
+                </p>
+              )}
             </div>
-            <div className="stat-card">
-              <span className="stat-label"><Receipt size={13} className="inline mr-1 text-yellow-500" />A pagar</span>
-              <span className="stat-value text-yellow-600 dark:text-yellow-400">{formatCurrency(billsPending)}</span>
+
+            {/* A Pagar */}
+            <div className="relative overflow-hidden rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #78350f 0%, #92400e 100%)', border: '1px solid rgba(245,158,11,0.2)' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-yellow-500/20 flex items-center justify-center">
+                  <Receipt size={16} className="text-yellow-400" />
+                </div>
+                <span className="text-xs font-medium text-yellow-300">A Pagar</span>
+              </div>
+              <p className="text-2xl font-bold text-white">{formatCurrency(billsPending)}</p>
+              <p className="text-xs text-yellow-300 mt-1">{billsPendingCount} conta{billsPendingCount !== 1 ? 's' : ''}</p>
             </div>
-            <div className="stat-card">
-              <span className="stat-label"><AlertCircle size={13} className="inline mr-1 text-red-500" />Vencidas</span>
-              <span className="stat-value text-red-600 dark:text-red-400">{formatCurrency(billsOverdue)}</span>
+
+            {/* Vencidas */}
+            <div className="relative overflow-hidden rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #4c1d95 0%, #5b21b6 100%)', border: '1px solid rgba(139,92,246,0.2)' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                  <AlertCircle size={16} className="text-purple-400" />
+                </div>
+                <span className="text-xs font-medium text-purple-300">Vencidas</span>
+              </div>
+              <p className="text-2xl font-bold text-white">{formatCurrency(billsOverdue)}</p>
+              <p className="text-xs text-purple-300 mt-1">
+                {billsOverdue === 0 ? 'Tudo em dia! 🎉' : 'Atenção necessária'}
+              </p>
             </div>
           </div>
 
