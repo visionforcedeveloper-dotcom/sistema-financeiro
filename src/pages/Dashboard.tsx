@@ -150,12 +150,6 @@ export default function Dashboard({ onQuickAdd }: DashboardProps) {
   const balanceDiff = prevData.balance !== 0 ? ((monthBalance - prevData.balance) / Math.abs(prevData.balance)) * 100 : 0
 
   const billsPendingCount = transactions.filter((t) => t.type === 'expense' && t.status === 'pending').length
-  const billsPending = transactions
-    .filter((t) => t.type === 'expense' && t.status === 'pending')
-    .reduce((s, t) => s + t.amount, 0)
-  const billsOverdue = transactions
-    .filter((t) => t.type === 'expense' && t.status === 'overdue')
-    .reduce((s, t) => s + t.amount, 0)
 
   // ── Planilha anual com saldo acumulado ────────────────────────────────
   const annualData = useMemo(() => {
