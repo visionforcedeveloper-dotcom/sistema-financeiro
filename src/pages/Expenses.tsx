@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { useApi } from '../context/ApiContext'
 import {
   formatCurrency, formatDate, todayISO,
@@ -12,6 +12,12 @@ import {
   ArrowUpDown, ArrowUp, ArrowDown,
 } from 'lucide-react'
 import type { Transaction, TransactionStatus, RecurringPeriod } from '../types'
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid,
+  Tooltip, ResponsiveContainer, TooltipProps,
+} from 'recharts'
+import { subMonths, format, startOfMonth, endOfMonth, parseISO } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 
 type SortField = 'description' | 'amount' | 'date' | 'status'
 type SortDir = 'asc' | 'desc'
@@ -83,6 +89,38 @@ export default function Expenses() {
   const paid = expenseTransactions.filter((t) => t.status === 'paid').length
   const pending = expenseTransactions.filter((t) => t.status !== 'paid').length
 
+  // ── Gráfico de linhas ──────────────────────────────────────────────────
+  const [chartPeriod, setChartPeriod] = useState<3 | 6 | 12>(6)
+
+  const chartData = useMemo(() => {
+    const today = new Date()
+    return Array.from({ length: chartPeriod }, (_, i) => {
+      const d = subMonths(today, chartPeriod - 1 - i)
+      const m = d.getMonth() + 1
+      const y = d.getFullYear()
+      const monthStart = startOfMonth(d)
+      const monthEnd = endOfMonth(d)
+
+      // Todas as despesas daquele mês
+      const monthExpenses = transactions.filter((t) => {
+        if (t.type !== 'expense') return false
+        const td = parseISO(t.date)
+        return td >= monthStart && td <= monthEnd
+      })
+
+      const total = monthExpenses.reduce((s, t) => s + t.amount, 0)
+      const topItems = [...monthExpenses]
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 5)
+
+      return {
+        month: format(d, 'MMM/yy', { locale: ptBR }).replace('.', ''),
+        total,
+        items: topItems,
+      }
+    })
+  }, [transactions, chartPeriod])
+
   const statusBadge = (status: TransactionStatus) => {
     if (status === 'paid') return <span className="badge-success">Pago</span>
     if (status === 'pending') return <span className="badge-warning">Pendente</span>
@@ -97,6 +135,46 @@ export default function Expenses() {
         <button onClick={() => setAddOpen(true)} className="btn-danger text-sm">
           <Plus size={16} /> Nova despesa
         </button>
+      </div>
+
+      {/* ── Gráfico de linhas ── */}
+      <div className="card">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold text-base">Evolução das Despesas</h3>
+          <div className="flex gap-1">
+            {([3, 6, 12] as const).map((p) => (
+              <button
+                key={p}
+                onClick={() => setChartPeriod(p)}
+                className={cn(
+                  'px-3 py-1.5 rounded-lg text-sm font-medium transition-all',
+                  chartPeriod === p
+                    ? 'bg-red-600 text-white'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700',
+                )}
+              >
+                {p}m
+              </button>
+            ))}
+          </div>
+        </div>
+        <ResponsiveContainer width="100%" height={260}>
+          <LineChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>
+            <CartesianGrid strokeDasharray="3 3" className="stroke-gray-100 dark:stroke-gray-800" />
+            <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+            <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+            <Tooltip content={<ExpenseTooltip />} />
+            <Line
+              type="monotone"
+              dataKey="total"
+              name="Despesas"
+              stroke="#dc2626"
+              strokeWidth={2.5}
+              dot={{ r: 4, fill: '#dc2626', strokeWidth: 0 }}
+              activeDot={{ r: 7, fill: '#dc2626', strokeWidth: 2, stroke: '#fff' }}
+            />
+          </LineChart>
+        </ResponsiveContainer>
       </div>
 
       {/* Stats */}
@@ -288,6 +366,36 @@ export default function Expenses() {
         message="Tem certeza que deseja excluir esta despesa? Se for recorrente, será removida permanentemente."
         confirmLabel="Excluir"
       />
+    </div>
+  )
+}
+
+// ── Tooltip personalizado do gráfico ─────────────────────────────────────
+function ExpenseTooltip({ active, payload, label }: TooltipProps<number, string>) {
+  if (!active || !payload || !payload.length) return null
+  const data = payload[0].payload as { month: string; total: number; items: Transaction[] }
+
+  return (
+    <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-lg p-3 min-w-[200px] max-w-[260px]">
+      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
+        {data.month}
+      </p>
+      <p className="text-lg font-bold text-red-600 dark:text-red-400 mb-2">
+        {formatCurrency(data.total)}
+      </p>
+      {data.items.length > 0 && (
+        <div className="space-y-1 border-t border-gray-100 dark:border-gray-800 pt-2">
+          <p className="text-[10px] text-gray-400 uppercase tracking-wide mb-1">Maiores despesas</p>
+          {data.items.map((item) => (
+            <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-gray-700 dark:text-gray-300 truncate">{item.description}</span>
+              <span className="font-semibold text-red-600 dark:text-red-400 shrink-0">
+                {formatCurrency(item.amount)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
