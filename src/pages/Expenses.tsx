@@ -90,38 +90,50 @@ export default function Expenses() {
   const pending = expenseTransactions.filter((t) => t.status !== 'paid').length
 
   // ── Gráfico de linhas ──────────────────────────────────────────────────
-  const [chartPeriod, setChartPeriod] = useState<3 | 6 | 12>(6)
+  const [chartPeriod, setChartPeriod] = useState<3 | 6 | 12 | 'custom'>(6)
+  const [customStart, setCustomStart] = useState('')
+  const [customEnd, setCustomEnd] = useState('')
 
   const chartData = useMemo(() => {
-    const today = new Date()
-    return Array.from({ length: chartPeriod }, (_, i) => {
-      const d = subMonths(today, chartPeriod - 1 - i)
-      const m = d.getMonth() + 1
-      const y = d.getFullYear()
+    let months: { m: number; y: number; label: string }[] = []
 
-      // Filtra despesas cujo mês/ano bate com o mês do gráfico
-      // Usa tanto t.date quanto o mês real da despesa
+    if (chartPeriod === 'custom' && customStart && customEnd) {
+      // Gera meses entre a data de início e fim
+      const [sy, sm] = customStart.split('-').map(Number)
+      const [ey, em] = customEnd.split('-').map(Number)
+      let m = sm, y = sy
+      while (y < ey || (y === ey && m <= em)) {
+        const d = new Date(y, m - 1)
+        months.push({ m, y, label: format(d, 'MMM/yy', { locale: ptBR }).replace('.', '') })
+        m++
+        if (m > 12) { m = 1; y++ }
+        if (months.length > 60) break // segurança: max 5 anos
+      }
+    } else {
+      const count = chartPeriod === 'custom' ? 6 : chartPeriod
+      const today = new Date()
+      // Conta a partir de hoje: mês atual é o último ponto
+      months = Array.from({ length: count }, (_, i) => {
+        const d = subMonths(today, count - 1 - i)
+        return {
+          m: d.getMonth() + 1,
+          y: d.getFullYear(),
+          label: format(d, 'MMM/yy', { locale: ptBR }).replace('.', ''),
+        }
+      })
+    }
+
+    return months.map(({ m, y, label }) => {
       const monthExpenses = transactions.filter((t) => {
         if (t.type !== 'expense') return false
-        // Extrai mês e ano direto da string da data (evita problemas de timezone)
         const parts = t.date.split('T')[0].split('-')
-        const tYear = parseInt(parts[0])
-        const tMonth = parseInt(parts[1])
-        return tYear === y && tMonth === m
+        return parseInt(parts[0]) === y && parseInt(parts[1]) === m
       })
-
       const total = monthExpenses.reduce((s, t) => s + t.amount, 0)
-      const topItems = [...monthExpenses]
-        .sort((a, b) => b.amount - a.amount)
-        .slice(0, 5)
-
-      return {
-        month: format(d, 'MMM/yy', { locale: ptBR }).replace('.', ''),
-        total,
-        items: topItems,
-      }
+      const topItems = [...monthExpenses].sort((a, b) => b.amount - a.amount).slice(0, 5)
+      return { month: label, total, items: topItems }
     })
-  }, [transactions, chartPeriod])
+  }, [transactions, chartPeriod, customStart, customEnd])
 
   const statusBadge = (status: TransactionStatus) => {
     if (status === 'paid') return <span className="badge-success">Pago</span>
@@ -141,9 +153,9 @@ export default function Expenses() {
 
       {/* ── Gráfico de linhas ── */}
       <div className="card">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <h3 className="font-semibold text-base">Evolução das Despesas</h3>
-          <div className="flex gap-1">
+          <div className="flex gap-1 flex-wrap">
             {([3, 6, 12] as const).map((p) => (
               <button
                 key={p}
@@ -158,30 +170,77 @@ export default function Expenses() {
                 {p}m
               </button>
             ))}
+            <button
+              onClick={() => setChartPeriod('custom')}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-sm font-medium transition-all',
+                chartPeriod === 'custom'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700',
+              )}
+            >
+              Personalizado
+            </button>
           </div>
         </div>
-        <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-gray-100 dark:stroke-gray-800" />
-            <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-            <YAxis
-              tick={{ fontSize: 11 }}
-              tickFormatter={(v) => v === 0 ? 'R$0' : `R$${(v / 1000).toFixed(1)}k`}
-              domain={[0, 'auto']}
-              allowDataOverflow={false}
-            />
-            <Tooltip content={<ExpenseTooltip />} />
-            <Line
-              type="monotone"
-              dataKey="total"
-              name="Despesas"
-              stroke="#dc2626"
-              strokeWidth={2.5}
-              dot={{ r: 4, fill: '#dc2626', strokeWidth: 0 }}
-              activeDot={{ r: 7, fill: '#dc2626', strokeWidth: 2, stroke: '#fff' }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+
+        {/* Seletor de período personalizado */}
+        {chartPeriod === 'custom' && (
+          <div className="flex gap-3 mb-4 flex-wrap">
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">De</label>
+              <input
+                type="month"
+                value={customStart}
+                onChange={(e) => setCustomStart(e.target.value)}
+                className="input py-1.5 text-sm w-36"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">Até</label>
+              <input
+                type="month"
+                value={customEnd}
+                onChange={(e) => setCustomEnd(e.target.value)}
+                className="input py-1.5 text-sm w-36"
+              />
+            </div>
+            {customStart && customEnd && (
+              <p className="text-xs text-gray-400 self-center">
+                {chartData.length} meses
+              </p>
+            )}
+          </div>
+        )}
+
+        {chartData.length === 0 ? (
+          <div className="flex items-center justify-center h-48 text-sm text-gray-400">
+            Selecione um período válido
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height={260}>
+            <LineChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" className="stroke-gray-100 dark:stroke-gray-800" />
+              <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+              <YAxis
+                tick={{ fontSize: 11 }}
+                tickFormatter={(v) => v === 0 ? 'R$0' : `R$${(v / 1000).toFixed(1)}k`}
+                domain={[0, 'auto']}
+                allowDataOverflow={false}
+              />
+              <Tooltip content={<ExpenseTooltip />} />
+              <Line
+                type="monotone"
+                dataKey="total"
+                name="Despesas"
+                stroke="#dc2626"
+                strokeWidth={2.5}
+                dot={{ r: 4, fill: '#dc2626', strokeWidth: 0 }}
+                activeDot={{ r: 7, fill: '#dc2626', strokeWidth: 2, stroke: '#fff' }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
       </div>
 
       {/* Stats */}
