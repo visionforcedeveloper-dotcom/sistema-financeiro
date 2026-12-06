@@ -124,16 +124,64 @@ export default function Expenses() {
     }
 
     return months.map(({ m, y, label }) => {
-      const monthExpenses = transactions.filter((t) => {
+      const monthStart = new Date(y, m - 1, 1)
+      const monthEnd = new Date(y, m - 1 + 1, 0) // último dia do mês
+      const today = new Date()
+      const isCurrentOrFuture = new Date(y, m - 1) >= new Date(today.getFullYear(), today.getMonth())
+
+      // Lançamentos reais já registrados neste mês
+      const realExpenses = transactions.filter((t) => {
         if (t.type !== 'expense') return false
         const parts = t.date.split('T')[0].split('-')
         return parseInt(parts[0]) === y && parseInt(parts[1]) === m
       })
-      const total = monthExpenses.reduce((s, t) => s + t.amount, 0)
-      const topItems = [...monthExpenses].sort((a, b) => b.amount - a.amount).slice(0, 5)
-      return { month: label, total, items: topItems }
+
+      // Para meses futuros OU meses sem dados reais,
+      // projeta as recorrentes que estarão ativas
+      let projectedExpenses: { id: string; description: string; amount: number; date: string; status: string }[] = []
+
+      if (isCurrentOrFuture || realExpenses.length === 0) {
+        for (const rec of recurringTransactions) {
+          if (rec.type !== 'expense') continue
+
+          const recStart = new Date(rec.start_date)
+          const recEnd = rec.end_date ? new Date(rec.end_date) : null
+
+          // Recorrente ativa neste mês?
+          const recStartMonth = new Date(recStart.getFullYear(), recStart.getMonth(), 1)
+          if (recStartMonth > monthEnd) continue // começa depois deste mês
+          if (recEnd && recEnd < monthStart) continue // já terminou antes deste mês
+
+          // Evita duplicar com lançamento real já existente
+          const alreadyReal = realExpenses.some(
+            (t) => t.recurring_id === rec.id ||
+              (t.description === rec.description && t.amount === rec.amount)
+          )
+          if (alreadyReal) continue
+
+          const dueDay = Math.min(rec.due_day, new Date(y, m, 0).getDate()) // ajusta para meses curtos
+          projectedExpenses.push({
+            id: `proj-${rec.id}-${y}-${m}`,
+            description: rec.description + (isCurrentOrFuture ? '' : ''),
+            amount: rec.amount,
+            date: `${y}-${String(m).padStart(2,'0')}-${String(dueDay).padStart(2,'0')}`,
+            status: 'pending',
+          })
+        }
+      }
+
+      const allExpenses = [...realExpenses, ...projectedExpenses]
+      const total = allExpenses.reduce((s, t) => s + t.amount, 0)
+      const topItems = [...allExpenses].sort((a, b) => b.amount - a.amount).slice(0, 5)
+
+      return {
+        month: label,
+        total,
+        items: topItems,
+        isProjected: projectedExpenses.length > 0 && realExpenses.length === 0,
+      }
     })
-  }, [transactions, chartPeriod, customStart, customEnd])
+  }, [transactions, recurringTransactions, chartPeriod, customStart, customEnd])
 
   const statusBadge = (status: TransactionStatus) => {
     if (status === 'paid') return <span className="badge-success">Pago</span>
@@ -235,12 +283,36 @@ export default function Expenses() {
                 name="Despesas"
                 stroke="#dc2626"
                 strokeWidth={2.5}
-                dot={{ r: 4, fill: '#dc2626', strokeWidth: 0 }}
+                dot={(props) => {
+                  const { cx, cy, payload } = props
+                  return (
+                    <circle
+                      key={`dot-${cx}-${cy}`}
+                      cx={cx}
+                      cy={cy}
+                      r={4}
+                      fill={payload.isProjected ? '#f97316' : '#dc2626'}
+                      stroke={payload.isProjected ? '#fff' : 'none'}
+                      strokeWidth={payload.isProjected ? 1.5 : 0}
+                    />
+                  )
+                }}
                 activeDot={{ r: 7, fill: '#dc2626', strokeWidth: 2, stroke: '#fff' }}
               />
             </LineChart>
           </ResponsiveContainer>
         )}
+        {/* Legenda */}
+        <div className="flex gap-4 mt-3 text-xs text-gray-500 dark:text-gray-400">
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded-full bg-red-600" />
+            <span>Real</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-3 h-3 rounded-full bg-orange-500 border-2 border-white dark:border-gray-900" />
+            <span>Previsão (recorrentes)</span>
+          </div>
+        </div>
       </div>
 
       {/* Stats */}
@@ -439,19 +511,33 @@ export default function Expenses() {
 // ── Tooltip personalizado do gráfico ─────────────────────────────────────
 function ExpenseTooltip({ active, payload, label }: TooltipProps<number, string>) {
   if (!active || !payload || !payload.length) return null
-  const data = payload[0].payload as { month: string; total: number; items: Transaction[] }
+  const data = payload[0].payload as {
+    month: string
+    total: number
+    items: { id: string; description: string; amount: number }[]
+    isProjected?: boolean
+  }
 
   return (
     <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-lg p-3 min-w-[200px] max-w-[260px]">
-      <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
-        {data.month}
-      </p>
+      <div className="flex items-center justify-between mb-1">
+        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+          {data.month}
+        </p>
+        {data.isProjected && (
+          <span className="text-[9px] bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400 px-1.5 py-0.5 rounded-full font-medium">
+            previsão
+          </span>
+        )}
+      </div>
       <p className="text-lg font-bold text-red-600 dark:text-red-400 mb-2">
         {formatCurrency(data.total)}
       </p>
       {data.items.length > 0 && (
         <div className="space-y-1 border-t border-gray-100 dark:border-gray-800 pt-2">
-          <p className="text-[10px] text-gray-400 uppercase tracking-wide mb-1">Maiores despesas</p>
+          <p className="text-[10px] text-gray-400 uppercase tracking-wide mb-1">
+            {data.isProjected ? 'Despesas previstas' : 'Maiores despesas'}
+          </p>
           {data.items.map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
               <span className="text-gray-700 dark:text-gray-300 truncate">{item.description}</span>
