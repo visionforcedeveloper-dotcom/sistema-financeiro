@@ -98,14 +98,16 @@ export default function Expenses() {
       const d = subMonths(today, chartPeriod - 1 - i)
       const m = d.getMonth() + 1
       const y = d.getFullYear()
-      const monthStart = startOfMonth(d)
-      const monthEnd = endOfMonth(d)
 
-      // Todas as despesas daquele mês
+      // Filtra despesas cujo mês/ano bate com o mês do gráfico
+      // Usa tanto t.date quanto o mês real da despesa
       const monthExpenses = transactions.filter((t) => {
         if (t.type !== 'expense') return false
-        const td = parseISO(t.date)
-        return td >= monthStart && td <= monthEnd
+        // Extrai mês e ano direto da string da data (evita problemas de timezone)
+        const parts = t.date.split('T')[0].split('-')
+        const tYear = parseInt(parts[0])
+        const tMonth = parseInt(parts[1])
+        return tYear === y && tMonth === m
       })
 
       const total = monthExpenses.reduce((s, t) => s + t.amount, 0)
@@ -162,7 +164,12 @@ export default function Expenses() {
           <LineChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-gray-100 dark:stroke-gray-800" />
             <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-            <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+            <YAxis
+              tick={{ fontSize: 11 }}
+              tickFormatter={(v) => v === 0 ? 'R$0' : `R$${(v / 1000).toFixed(1)}k`}
+              domain={[0, 'auto']}
+              allowDataOverflow={false}
+            />
             <Tooltip content={<ExpenseTooltip />} />
             <Line
               type="monotone"
