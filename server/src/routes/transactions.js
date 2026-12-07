@@ -29,7 +29,6 @@ router.post('/', async (req, res) => {
     installment_number, installment_total,
     transfer_account_id, observation,
   } = req.body
-
   try {
     const result = await pool.query(
       `INSERT INTO transactions
@@ -50,12 +49,23 @@ router.post('/', async (req, res) => {
   }
 })
 
+// Colunas válidas da tabela transactions
+const VALID_COLUMNS = new Set([
+  'description', 'amount', 'date', 'type', 'status',
+  'payment_date', 'recurring_id', 'installment_group_id',
+  'installment_number', 'installment_total',
+  'transfer_account_id', 'observation',
+])
+
 // PUT /api/transactions/:id
 router.put('/:id', async (req, res) => {
   const { id } = req.params
-  const fields = req.body
+  // Filtra apenas colunas que existem na tabela
+  const fields = Object.fromEntries(
+    Object.entries(req.body).filter(([k]) => VALID_COLUMNS.has(k))
+  )
   const keys = Object.keys(fields)
-  if (keys.length === 0) return res.status(400).json({ error: 'Nenhum campo enviado' })
+  if (keys.length === 0) return res.status(400).json({ error: 'Nenhum campo válido enviado' })
 
   const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(', ')
   const values = [...Object.values(fields), id, req.userId]
