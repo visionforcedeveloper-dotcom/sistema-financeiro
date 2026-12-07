@@ -364,6 +364,30 @@ export default function Expenses() {
             <span>🔔 Encerra neste mês</span>
           </div>
         </div>
+
+        {/* Resumo de recorrentes */}
+        {recurringTransactions.filter(r => r.type === 'expense').length > 0 && (
+          <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+            <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Recorrentes ativos</p>
+            <div className="flex flex-wrap gap-2">
+              {recurringTransactions.filter(r => r.type === 'expense').map(rec => (
+                <div key={rec.id} className={cn(
+                  'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs border',
+                  rec.end_date
+                    ? 'border-yellow-500/30 bg-yellow-500/5 text-yellow-600 dark:text-yellow-400'
+                    : 'border-indigo-500/30 bg-indigo-500/5 text-indigo-600 dark:text-indigo-400',
+                )}>
+                  <span className="font-medium">{rec.description}</span>
+                  <span>{formatCurrency(rec.amount)}</span>
+                  {rec.end_date
+                    ? <span className="text-yellow-500">· até {formatDate(rec.end_date)}</span>
+                    : <span className="text-indigo-400">· sem fim</span>
+                  }
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Stats */}
