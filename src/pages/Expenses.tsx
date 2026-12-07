@@ -174,11 +174,28 @@ export default function Expenses() {
       const total = allExpenses.reduce((s, t) => s + t.amount, 0)
       const topItems = [...allExpenses].sort((a, b) => b.amount - a.amount).slice(0, 5)
 
+      // Valor das recorrentes com data de término neste mês ou após
+      const recurringWithEnd = recurringTransactions.filter((rec) => {
+        if (rec.type !== 'expense' || !rec.end_date) return false
+        const recEnd = new Date(rec.end_date)
+        return recEnd >= monthStart && recEnd <= monthEnd
+      })
+      const endingThisMonth = recurringWithEnd.reduce((s, r) => s + r.amount, 0)
+
+      // Valor das recorrentes sem data de fim ativas neste mês
+      const recurringNoEnd = recurringTransactions.filter((rec) => {
+        if (rec.type !== 'expense' || rec.end_date) return false
+        const recStart = new Date(rec.start_date)
+        return new Date(recStart.getFullYear(), recStart.getMonth()) <= monthEnd
+      }).reduce((s, r) => s + r.amount, 0)
+
       return {
         month: label,
         total,
         items: topItems,
         isProjected: projectedExpenses.length > 0 && realExpenses.length === 0,
+        endingThisMonth,
+        recurringNoEnd,
       }
     })
   }, [transactions, recurringTransactions, chartPeriod, customStart, customEnd])
@@ -288,9 +305,7 @@ export default function Expenses() {
                   return (
                     <circle
                       key={`dot-${cx}-${cy}`}
-                      cx={cx}
-                      cy={cy}
-                      r={4}
+                      cx={cx} cy={cy} r={4}
                       fill={payload.isProjected ? '#f97316' : '#dc2626'}
                       stroke={payload.isProjected ? '#fff' : 'none'}
                       strokeWidth={payload.isProjected ? 1.5 : 0}
@@ -299,18 +314,54 @@ export default function Expenses() {
                 }}
                 activeDot={{ r: 7, fill: '#dc2626', strokeWidth: 2, stroke: '#fff' }}
               />
-            </LineChart>
-          </ResponsiveContainer>
+              <Line
+                type="monotone"
+                dataKey="recurringNoEnd"
+                name="Sem fim"
+                stroke="#6366f1"
+                strokeWidth={2}
+                strokeDasharray="6 3"
+                dot={{ r: 3, fill: '#6366f1', strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: '#6366f1', stroke: '#fff', strokeWidth: 2 }}
+              />
+              <Line
+                type="monotone"
+                dataKey="endingThisMonth"
+                name="Encerra"
+                stroke="#f59e0b"
+                strokeWidth={2}
+                strokeDasharray="3 3"
+                dot={(props) => {
+                  const { cx, cy, payload } = props
+                  if (!payload.endingThisMonth) return <g key={`dot-end-${cx}`} />
+                  return (
+                    <g key={`dot-end-${cx}-${cy}`}>
+                      <circle cx={cx} cy={cy} r={6} fill="#f59e0b" stroke="#fff" strokeWidth={2} />
+                      <text x={cx} y={cy - 10} textAnchor="middle" fontSize={9} fill="#f59e0b">fim</text>
+                    </g>
+                  )
+                }}
+                activeDot={{ r: 5, fill: '#f59e0b', stroke: '#fff', strokeWidth: 2 }}
+              />
+            </LineChart>          </ResponsiveContainer>
         )}
         {/* Legenda */}
-        <div className="flex gap-4 mt-3 text-xs text-gray-500 dark:text-gray-400">
+        <div className="flex gap-4 mt-3 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-full bg-red-600" />
             <span>Real</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-3 h-3 rounded-full bg-orange-500 border-2 border-white dark:border-gray-900" />
-            <span>Previsão (recorrentes)</span>
+            <span>Previsão</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-5 h-0.5 bg-indigo-500" style={{ borderTop: '2px dashed #6366f1' }} />
+            <span>Recorrentes sem fim</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="w-5 h-0.5" style={{ borderTop: '2px dashed #f59e0b' }} />
+            <span>🔔 Encerra neste mês</span>
           </div>
         </div>
       </div>
